@@ -7,7 +7,7 @@
 - **完整前端**：`Lexer` + 递归下降 `Parser`（`parseExpr` / `parseTerm` / `parseFactor` 三层）构建表达式 AST
 - **多未知数**：支持 `x`、`y` 双变量
 - **指数因子**：支持 `exp(...)`，其内部是任意表达式
-- **自定义函数**：支持 `f(x)` / `f(y)` 的定义与调用展开，在预处理阶段完成
+- **自定义函数**：支持 `f(x)` 的定义与调用展开，预处理阶段完成形参替换与实参代入；代入的实参先加括号，避免 `x+1` 代入 `x*x` 变成 `x+1*x+1`
 - **任意精度**：全程 `BigInteger`，系数与指数均可任意大，无溢出
 - **规范化输出**：三层 `TreeMap` 存储，天然完成同类项合并，同一表达式恒有唯一输出
 
@@ -78,14 +78,30 @@ printf '0\n0\n(x+1)^2-x*x\n' | java -cp out MainClass
 
 ## 对拍
 
-`tools/random_judge.py` 是随机对拍脚本：随机生成表达式，用 Python `Decimal` 高精度代入若干点求值，与本程序的输出逐点比对，用于验证化简的正确性。
+`tools/random_judge.py` 是随机对拍脚本：随机生成表达式，用 Python `Decimal` 高精度代入若干点求值，与本程序的输出逐点比对。
 
 ```bash
-# 只生成用例
+javac -encoding UTF-8 -d out $(find src -name "*.java")
+
+# 只生成用例，输出到 stdout
 python tools/random_judge.py --cases 200 --seed 42
 
-# 生成并逐例运行本程序比对
-python tools/random_judge.py --cases 200 --run "java -cp out MainClass"
+# 生成并逐例运行本程序比对（--run 要给 Windows 可见的相对路径，Git Bash 的 /tmp 不行）
+python tools/random_judge.py --cases 200 --seed 42 --run "java -cp out MainClass"
 ```
 
 常用参数：`--cases`（用例数）、`--seed`（固定随机种子）、`--max-depth` / `--max-terms` / `--max-factors` / `--max-exp`（生成规模）、`--timeout`（单例超时秒数）、`--eps`（浮点比较阈值）。
+
+**限制**：脚本内置的 Python 参考实现只覆盖文法的一部分，无法解析的用例会被跳过并在结束时报告数量；生成器也可能产出引用 `f{n}` 却未附带选择函数定义的用例，本程序遇到这类输入会抛异常。因此它更适合当**用例生成器**用，结论以课程测试点和人工抽查为准。
+
+## 版本
+
+课程 unit 2 分三次迭代提交，本仓库是**最终版**（2026-03-28，14 个类 / 1,346 行）。
+
+| 版本 | 时间 | 规模 | 内容 |
+|---|---|---|---|
+| v1 | 2026-03-06 | 10 类 | `basic` + `advance` 两套：只有 `Expr` / `Term` / `Factor` / `Number`，处理整数多项式的加减乘 |
+| v2 | 2026-03-13 | 11 类 | 引入 `Polynomial` 统一表示与 `Unm` 变量节点，支持变量 `x` 与乘方 `^` |
+| v3（本仓库） | 2026-03-28 | 14 类 | 增加变量 `y`、`exp(...)` 因子、自定义函数 `f(x)` / `f(y)` 展开、条件选择与求导；预处理集中到 `Pre` |
+
+v1 / v2 的源码未纳入本仓库，表中所列为各版本的类数与能力边界。

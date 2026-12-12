@@ -219,6 +219,8 @@ def run_cmd(cmd: str, input_text: str, timeout: int) -> subprocess.CompletedProc
         cmd,
         input=input_text,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         shell=True,
         capture_output=True,
         timeout=timeout,
@@ -812,15 +814,25 @@ def main() -> int:
 
     answer_lines = []
     answers = []
+    skipped = 0
     for case in cases:
-        env, expr = parse_case(case)
-        expanded = expand(expr, env)
-        pts = gen_points(args.check_points, args.point_range)
-        vals = [eval_ast(expanded, x, y) for x, y in pts]
+        try:
+            env, expr = parse_case(case)
+            expanded = expand(expr, env)
+            pts = gen_points(args.check_points, args.point_range)
+            vals = [eval_ast(expanded, x, y) for x, y in pts]
+        except Exception:
+            # 参考实现只覆盖部分语法：无法解析的用例跳过，不参与比对
+            answers.append(None)
+            skipped += 1
+            continue
         answers.append((pts, vals))
 
     if args.answer:
-        for i, (pts, vals) in enumerate(answers, 1):
+        for i, ans in enumerate(answers, 1):
+            if ans is None:
+                continue
+            pts, vals = ans
             answer_lines.append(f"case #{i}")
             for (x, y), v in zip(pts, vals):
                 answer_lines.append(f"x={x}, y={y} => {v}")
@@ -849,6 +861,8 @@ def main() -> int:
             return 3
 
         out_expr = Parser(out.stdout.strip()).parse_expr()
+        if answers[i - 1] is None:
+            continue
         pts, vals = answers[i - 1]
         for (x, y), expected in zip(pts, vals):
             got = eval_ast(out_expr, x, y)
@@ -860,7 +874,10 @@ def main() -> int:
                 save_case(i, case)
                 return 1
 
-    print("OK")
+    if skipped:
+        print(f"OK ({skipped}/{len(cases)} cases skipped: reference parser does not cover them)")
+    else:
+        print("OK")
     return 0
 
 
